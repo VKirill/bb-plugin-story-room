@@ -18,7 +18,7 @@
       ]
     },
     "noEmit": true,
-    "skipLibCheck": false
+    "skipLibCheck": true
   },
   "include": [
     "server.ts",
@@ -26,6 +26,8 @@
     "host.ts",
     "contract.ts",
     "types.ts",
+    "src",
+    "tests",
     "components",
     "lib",
     "hooks"

@@ -19,12 +19,12 @@ Every model call of the story room is a BB thread on a subscription, so the whol
 
 ## How it works
 
-The plugin knows nothing about the story format. Its host entry runs the repo's own `node tools/story/room.ts <command>` on the machine that holds the repo and passes the JSON on. The commands are `tree`, `read`, `canon`, `brief`, `run`, `runs`, `log`, `models` and `models-set`. The server relays these calls and starts chats with `bb.sdk.threads.spawn`.
+The plugin knows nothing about the story format. Its host entry runs the repo's own `node tools/story/room.ts <command>` on the machine that holds the repo and passes the JSON on. The commands are `tree`, `read`, `canon`, `brief`, `run`, `runs`, `log`, `models` and `models-set`. The server relays these calls, starts chats with `bb.sdk.threads.spawn`, and scopes its `story-room` skill via `bb.agents.configure` strictly to agent sessions running inside the configured `repo` (plus threads spawned by `story-room` itself).
 
 ## Install
 
 ```sh
-bb plugin install <path or git URL> --yes
+bb plugin install git:https://github.com/VKirill/bb-plugin-story-room.git --yes
 bb plugin config story-room set repo /absolute/path/to/repo
 bb plugin config story-room set host <host id>        # bb host list
 bb plugin config story-room set project <project id>
@@ -35,5 +35,6 @@ bb plugin config story-room set project <project id>
 ```sh
 npm install
 npm run typecheck
+npm test
 bb plugin build .
 ```

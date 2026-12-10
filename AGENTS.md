@@ -1,44 +1,90 @@
-<!-- gitnexus:start -->
-# GitNexus — Code Intelligence
+# AGENTS.md — Story Room (`bb-plugin-story-room`)
 
-This project is indexed by GitNexus as **bb-plugin-story-room** (483 symbols, 935 relationships, 35 execution flows).
+> Structural map for AI agents. Keep it factual; update it when the project structure changes. Details live in [`.ai-factory/DESCRIPTION.md`](.ai-factory/DESCRIPTION.md).
 
-> Index stale? Run `node .gitnexus/run.cjs analyze --index-only` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze` (npm 11 npx crash; #1939).
+## Project Overview
 
-## Always Do
+BB writers'-room panel ("Сценарная") over a story repository: displays stories, texts, canon, background command runs, role-model settings, and linked visible/hidden BB agent threads. All story data comes from the story repo's own `tools/story/room.ts`.
 
-- **MUST run impact before editing.** Use `impact({target: "symbolName", direction: "upstream"})` or `node .gitnexus/run.cjs impact "symbolName" --direction upstream --repo .`; report callers, processes, and risk. Never substitute grep for graph analysis.
-- **MUST analyze graph changes before committing.** Use `detect_changes({scope: "all"})` (MCP) or `node .gitnexus/run.cjs detect-changes --scope all --repo .` (CLI fallback). `partial: true` or `truncated: true` is not a clean check — a zero means unseen, not unaffected; re-run it. For regression review: `detect_changes({scope: "compare", base_ref: "main"})` or `node .gitnexus/run.cjs detect-changes --scope compare --base-ref "main" --repo .`.
-- MUST warn on HIGH/CRITICAL `risk` pre-edit; never use `riskSharedAxes` to waive a HIGH/CRITICAL `risk` warning. Compare File/symbol: MCP File omits axes; Graph-RAG expands File.
-- **MUST treat `risk: UNKNOWN` as unresolved, not as low.** An empty caller set is not evidence the symbol is unused — it can also mean the callers are not resolvable by the index (plain-object property access, dynamic dispatch, cross-language calls). `impact` pairs `UNKNOWN` with a `riskNote` saying so. Confirm with a text search before treating the symbol as safe to change or delete; do not proceed on the strength of a zero.
-- **MUST use `query({search_query: "concept"})` for concepts/flows, `context({name: "symbolName"})` for a named symbol, or `impact` for blast radius, on read-only callers, dependencies, imports, or execution flow.** Graph first; text search only for empty/`UNKNOWN`/literals.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
+## Tech Stack
 
-## Never Do
+- **Programming language:** TypeScript 5.7 (strict, ESM)
+- **Framework:** BB Plugin SDK (`@get-bb/plugin-sdk` 0.6.49; engines `bb >=0.46`, `bbPluginSdk >=0.6.49`), React 19 (via BB), Radix UI, Sonner
+- **Validation:** Zod 4 (`rpcContract`, `hostContract`)
+- **Storage:** none of its own; plugin settings + the external story repo (no database, no ORM)
+- **Tests:** Node `node:test` (`npm test` via `tsx`) + `@get-bb/plugin-sdk/testing` (`createFakePluginHost`)
 
-- NEVER edit a function, class, or method before MCP/CLI impact analysis.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis, and never read `UNKNOWN` as an all-clear — it means the walk could not answer, which is the one verdict that requires confirming by other means.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit before MCP/CLI graph change analysis.
+## Project Structure
 
-## Resources
+```text
+bb-plugin-story-room/
+├── server.ts             # BB server entry: settings, bb.agents.configure scope, rpcContract, host relay, thread spawning
+├── app.tsx               # BB app entry: panel at /plugins/story-room/story + agent-model settings
+├── host.ts               # BB host entry: runs node tools/story/room.ts in the story repo
+├── contract.ts           # hostContract + ROOM_COMMANDS allowlist
+├── types.ts              # Read-only story DTO types
+├── src/modules/scope/    # Session scope matcher restricting the story-room skill to the configured story repo
+├── tests/                # Node test suite (scope matcher + server agent configuration)
+├── app.css               # Panel styles
+├── components/ui/, hooks/, lib/  # Shared Radix/Tailwind UI kit
+├── assets/icon.svg       # Plugin icon
+├── skills/story-room/    # Agent skill shipped with the plugin
+└── .ai-factory/          # AI Factory context (description, architecture, rules, config)
+```
 
-| Resource | Use for |
+## Key Entry Points
+
+| File | Purpose |
 | --- | --- |
-| `gitnexus://repo/bb-plugin-story-room/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/bb-plugin-story-room/clusters` | All functional areas |
-| `gitnexus://repo/bb-plugin-story-room/processes` | All execution flows |
-| `gitnexus://repo/bb-plugin-story-room/process/{name}` | Step-by-step execution trace |
+| `server.ts` | Settings (`repo`, `host`, `project`), `rpcContract` (`tree`, `read`, `canon`, `brief`, `run`, `runs`, `log`, `chat`, `worker`, `models`, `models_set`, `chats`), and `bb.sdk.threads.spawn` orchestration |
+| `app.tsx` | Panel UI at `/plugins/story-room/story` (tree, text/findings/style viewer, canon, brief, runs, chats) and agent-model settings |
+| `host.ts` | Host entry invoking `node tools/story/room.ts <cmd>` on the repo host via `hostContract` |
+| `contract.ts` / `types.ts` | Zod `hostContract` (`ROOM_COMMANDS`) and read-only story DTO types |
+| `skills/story-room/SKILL.md` | Bundled BB skill documenting the panel and `worker` RPC chain |
+| `package.json` | Scripts and the `bb` manifest (`server`, `app`, `host`, `skills`, icons) |
 
-## CLI
+## Commands
 
-| Task | Read this skill file |
+```sh
+npm run typecheck    # tsc --noEmit
+npm test             # node --import tsx --test tests/*.test.ts
+npm run build        # bb plugin build
+test-bench .         # 3-OS clean-slate verification (Linux, macOS, Windows) of the pushed commit
+```
+
+Production installs on the live BB hub come **only from GitHub** (`bb plugin install git:https://github.com/VKirill/bb-plugin-story-room.git@<tag>`); never leave a local `path:` install there.
+
+## Plugin-Specific Invariants & Gotchas
+
+- **Zero story-format logic in plugin:** all story reads/runs/model writes delegate to the target repo's `tools/story/room.ts` via the `ROOM_COMMANDS` allowlist; fix data issues in the story repo, not via plugin workarounds.
+- **Strict input & subprocess safety:** keep path-traversal (`..`) checks on `file` and `execFile("node", ...)` without shell interpolation in `host.ts` (25 s timeout, 8 MiB `maxBuffer`, abort signal wired).
+- **Thread spawning & role models:** visible panel chats use role `showrunner`; hidden `worker` chain threads (`tools/story/chain.ts`) resolve `provider/model` from `story/_room/models.yaml` `threads` and run in `<repo>/story`.
+- **Metadata pagination limit:** `bb.sdk.threads.experimental_listPluginMetadata` accepts at most 200 thread ids per call; keep chunked pagination in `chats`.
+
+## Documentation
+
+| Document | Path | Description |
+| --- | --- | --- |
+| README | [README.md](README.md) | Landing page and setup |
+| Changelog | [CHANGELOG.md](CHANGELOG.md) | Release history |
+| Story Room skill | [skills/story-room/SKILL.md](skills/story-room/SKILL.md) | Panel surface, data provenance, `worker` RPC chain |
+
+## AI Context Files
+
+| File | Purpose |
 | --- | --- |
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus-cli/SKILL.md` |
+| AGENTS.md | This structural map for AI agents |
+| [.ai-factory/DESCRIPTION.md](.ai-factory/DESCRIPTION.md) | Project specification and tech stack |
+| [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md) | Architecture: Structured Modules (Technical Layer), gradual migration |
+| [.ai-factory/rules/base.md](.ai-factory/rules/base.md) | Detected coding conventions |
+| [.ai-factory/config.yaml](.ai-factory/config.yaml) | AI Factory settings (UI `ru`, artifacts `en`, base branch `main`) |
+| CLAUDE.md | Imports this file (`@AGENTS.md`) plus the GitNexus block |
 
-<!-- gitnexus:end -->
+## Agent Rules
+
+- Run shell commands one logical step at a time; do not chain unrelated commands with `&&`.
+  - Wrong: `git checkout main && git pull`
+  - Right: first `git checkout main`, then `git pull origin main`
+- Check `git status` before editing; parallel agents may share this repo. Preserve others' changes.
+- New code follows `.ai-factory/ARCHITECTURE.md`; legacy root files migrate only when touched.
+- Never put keys, tokens, or personal host paths in code or docs; use plugin settings and `bb env-catalog` secret names.

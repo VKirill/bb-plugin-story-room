@@ -5,6 +5,7 @@
 import { defineRpcContract, type BbPluginApi, type JsonValue } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { hostContract } from "./contract.js";
+import { selectStoryRoomSkills } from "./src/modules/scope/index.js";
 
 const file = z.string().min(1).max(500).regex(/^[\w.\-/]+$/u).refine((f) => !f.split("/").includes(".."), "no ..");
 const id = z.string().min(1).max(200).regex(/^[\w.:\-]+$/u);
@@ -65,6 +66,16 @@ export default async function plugin(bb: BbPluginApi) {
   const host = bb.hosts.experimental_client({ contract: hostContract });
   const lifecycle = new AbortController();
   bb.onDispose(() => lifecycle.abort());
+
+  let activeSettings = await settings.get();
+  settings.onChange((next) => {
+    activeSettings = next;
+  });
+
+  bb.agents.configure((ctx) => ({
+    tools: [],
+    skills: [...selectStoryRoomSkills(ctx, activeSettings, bb.pluginId)],
+  }));
 
   async function room(...args: [string, ...string[]]): Promise<JsonValue> {
     const s = await settings.get();
